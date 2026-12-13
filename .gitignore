@@ -1,0 +1,23 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+.env.test
+
+# Local allowlist (owner data, never committed)
+allowlist*.json
+# Atomic-write temp files of the allowlist store
+*.tmp
+.allowlist*.tmp
+
+# Editor and OS noise
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db

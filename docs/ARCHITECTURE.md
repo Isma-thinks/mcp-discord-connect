@@ -1,6 +1,6 @@
 # mcp-discord-connect: Architecture
 
-Status: draft v0.1, revision 2 (designer amendments A1 to A7 and owner decisions applied). Owner: community maintainer. Language of code and docs: English.
+Status: draft v0.1, revision 3 (revision 2 plus review fixes: forum eligibility, proposal and commit concurrency, error text sanitization, ADR-0008). Revision 2 applied designer amendments A1 to A7 and owner decisions. Owner: community maintainer. Language of code and docs: English.
 
 This document is the contract the implementation must follow. Where it says MUST, the code reviewer checks it. Open questions are collected in section 11. Changes from revision 1 are listed in section 12.
 
@@ -105,7 +105,7 @@ mcp-discord-connect/
 ├─ vitest.config.ts
 ├─ eslint.config.js          lint rules that enforce section 10 (no-console, import restrictions)
 ├─ .env.example              variable names with empty values, never a real token
-├─ .gitignore                .env, .env.*, !.env.example, dist/, node_modules/, allowlist*.json
+├─ .gitignore                .env, .env.*, !.env.example, dist/, node_modules/, allowlist*.json, *.tmp, .allowlist*.tmp
 ├─ README.md                 install, Discord app setup, client configuration, allowlist management
 ├─ CHANGELOG.md              Keep a Changelog format
 ├─ SECURITY.md               how to report vulnerabilities, token handling
@@ -118,7 +118,7 @@ mcp-discord-connect/
 │  └─ TOOL_DESIGN.md         tool and UX contract
 ├─ src/
 │  ├─ index.ts               entry point (#!/usr/bin/env node). Loads config, starts server. Only file touching process.stdin/stdout
-│  ├─ server.ts              createServer(deps): builds McpServer, registers tools and prompts
+│  ├─ server.ts              createServer(deps): builds the low-level SDK Server (ADR-0008), registers tools and prompts
 │  ├─ errors.ts              AppError, error codes, sanitizeError(err, secrets)
 │  ├─ config/
 │  │  ├─ config.ts           zod schema for env; loadConfig(env): Config
@@ -227,6 +227,8 @@ Example: `discord_find_unanswered_questions({ channels: ["100000000000000001"], 
 - **Seed.** If the file does not exist and `DISCORD_ALLOWED_CHANNEL_IDS` is set, the server creates the file from the variable's ids (`source: "env_seed"`, not verified against Discord at seed time). If neither exists, the allowlist is empty.
 - **Cap.** The variable and the file both hold at most 50 channels (A7). Above 50 is `CONFIG_INVALID`.
 - **Corrupt file.** A file that fails to parse or validate makes startup fail with `CONFIG_INVALID`. The server never overwrites it.
+- **Concurrency (rev 3).** Within one server process, commits are serialized by a promise-chain lock in the store. Inside the lock the store re-reads the file and compares its revision with the one the proposal was built on; a mismatch is `PROPOSAL_INVALID`. Two confirms built on the same revision therefore yield one success and one `PROPOSAL_INVALID`. **Cross-process races are not handled in v0.1.** The design assumes a single server process per owner and allowlist file. Two processes writing the same file can still lose an update.
+- **Full-file validation (rev 3).** Before writing, the store validates the whole serialized file against the file schema (including the 50-entry cap). Invalid content fails with `ALLOWLIST_WRITE_FAILED` and the file is not touched.
 
 ### Discord permissions (least privilege)
 
@@ -251,7 +253,7 @@ Gateway intents used by `new Client(...)`: `Guilds` and `GuildMessages` (non-pri
 
 ### Runtime allowlist management (ADR-0007)
 
-- **Discovery** (`discord_discover_channels`). Lists text, announcement and forum channels in the configured guild that the bot can view, with `allowed`, `visibility`, `category`, and `type`. NSFW channels are omitted. Read-only. Cap: 200 entries.
+- **Discovery** (`discord_discover_channels`). Lists text, announcement and forum channels in the configured guild that the bot can view, with `allowed`, `visibility`, `category`, `type`, `eligible`, and `reason`. Forum channels are listed with `eligible: false` and the reason "forum channels are not supported in v0.1" (rev 3, see OQ-5). NSFW channels are omitted. Read-only. Cap: 200 entries.
 - **Proposal** (`discord_propose_allowlist_change`, `action: "add"`). Runs the verification below against a fresh guild snapshot. If every check passes, returns a verification report and a `proposal_id`. The proposal is held in memory, is single use, expires after 10 minutes, and is bound to one action and one channel id. Add accepts a channel **id** only; names come from discovery output.
 - **Proposal** (`action: "remove"`). Removes an allowlist entry by id, or by name matched against the allowlist (A2). Needs no Discord read. Also two-step.
 - **Confirmation** (`discord_confirm_allowlist_change`). Takes `proposal_id` and `acknowledge_restricted`. It re-runs verification on a fresh snapshot (the world may have changed), refuses restricted channels without acknowledgement, then commits through the atomic writer. It returns the new count.
@@ -262,7 +264,7 @@ Gateway intents used by `new Client(...)`: `Guilds` and `GuildMessages` (non-pri
 |---|---|---|
 | 1 | Candidate id is 17 to 20 digits | `INVALID_INPUT` |
 | 2 | Channel exists in the configured guild (`guildId` match) | `CHANNEL_NOT_FOUND` |
-| 3 | Type is `text`, `announcement` or `forum`. Not voice, stage, category, thread, or DM | `CHANNEL_NOT_ELIGIBLE` |
+| 3 | Type is `text` or `announcement`. Not forum (rev 3: forum channels are not supported in v0.1, OQ-5), voice, stage, category, thread, or DM | `CHANNEL_NOT_ELIGIBLE` |
 | 4 | Not NSFW | `CHANNEL_NOT_ELIGIBLE` |
 | 5 | Bot has `ViewChannel` and `ReadMessageHistory` on it | `CHANNEL_NOT_ELIGIBLE` |
 | 6 | Id is not already allowlisted | `CHANNEL_DUPLICATE` |
@@ -343,7 +345,7 @@ type ErrorCode =
 ### Mapping to MCP tool results
 
 - Every tool handler result goes through `ok` or `fail` in `tools/result.ts`.
-- `fail(err)` returns `{ isError: true, content: [{ type: "text", text: "<CODE>: <safe message>" }] }`.
+- `fail(err)` returns `{ isError: true, content: [{ type: "text", text: "<CODE>: <safe message>" }] }`. Every `text` passes through `sanitizeText` first, including input validation messages and prompt errors (rev 3).
 - Errors are **tool results**, not JSON-RPC protocol errors. Protocol errors are reserved for unknown tool names and malformed JSON-RPC, which the SDK handles.
 - Budget exhaustion is **not** an error: the call returns partial data with `truncated: true` and a `truncation` object.
 - A failed allowlist verification is an error result with the code from the verification table (section 5). A passing verification is a success result with the report.
@@ -356,6 +358,8 @@ type ErrorCode =
 3. Replaces local file paths with `[LOCAL_PATH]` (the allowlist path is never shown to the model).
 4. For `INTERNAL`, returns the fixed text "Internal error. See server stderr for request id <id>." The stack goes to stderr only.
 5. Discord REST errors: the `code` and `message` fields are mapped to our codes; the raw request object (which contains headers including `Authorization`) is never forwarded.
+6. Input validation messages never echo parameter names or values. An unknown parameter is reported as a count ("unknown parameter not allowed."); an invalid enum value is reported without the value (rev 3).
+7. For `INTERNAL`, the operator sees the cause's name and message in stderr, passed through `sanitizeText` before the outcome line. The client still gets the generic text (rev 3).
 
 ### Process-level
 
@@ -473,11 +477,20 @@ The adapter is tested by passing a stub object with only the methods it uses (`c
   1. The allowlist is a local JSON file (section 5, "Allowlist file, path, and seed"). Writes are atomic: write a temp file in the same directory, flush it, then rename it over the target. A failed write leaves the previous file intact.
   2. Discovery is read-only against Discord.
   3. Add is two-step. `propose` runs verification on a fresh guild snapshot and returns a report and a single-use `proposal_id` (10-minute expiry, in memory). `confirm` re-runs verification on a fresh snapshot, requires `acknowledge_restricted` for restricted channels, re-reads the file to detect concurrent changes, and then commits.
-  4. Verification is pure over a `GuildSnapshot` (table in section 5): exists in guild, type text/announcement/forum, not NSFW, bot can view and read history, not a duplicate, no name collision, under the 50 cap, and visibility classification.
+  4. Verification is pure over a `GuildSnapshot` (table in section 5): exists in guild, type text/announcement (forum refused in rev 3), not NSFW, bot can view and read history, not a duplicate, no name collision, under the 50 cap, and visibility classification.
   5. Remove is two-step as well and needs no Discord read.
   6. `DISCORD_ALLOWED_CHANNEL_IDS` is a seed only; the file wins when it exists.
 - **Why this does not violate read-only.** The server still calls no Discord write endpoint. The only state it changes is a local file that the owner's own configuration would otherwise have held. Removing an entry or adding one changes what the server is allowed to read, which is a local permission, not a change to the Discord server. The invariant is written in section 5 and tested: `DiscordPort` stays read-only, and the store is a separate port that only writes the allowlist file.
+- **Rev 3 amendment.** Forum channels are not eligible for the allowlist in v0.1 (the adapter cannot read forum posts; OQ-5 is deferred). Discovery still lists them, with `eligible: false` and a reason. The eligible add types are text and announcement.
 - **Consequences.** Seven registered tools instead of four (TOOL_DESIGN must be revised). The confirm step relies on the owner keeping client tool approval on, because a model can call it (section 5, "Allowlist changes and client approval"). More code: verifier, store, proposal store, and their tests. The local file holds real names and ids, so it must never be committed (section 5, repository hygiene).
+
+---
+
+### ADR-0008: Low-level MCP `Server` instead of `McpServer` (rev 3)
+
+- **Context.** `McpServer` validates tool input against the registered schema before the handler runs, and it reports a validation failure as a JSON-RPC protocol error. Section 6 requires every expected failure, including invalid input, to be a tool result with `isError: true`, so that the model can read the message and retry. A protocol error is also harder for some clients to show. Validation must also go through our own `safeParse` in `tools/registry.ts` (rule 6) and its messages must be sanitized (section 6).
+- **Decision.** The server uses the low-level `Server` class from `@modelcontextprotocol/sdk` with `setRequestHandler` for `tools/list`, `tools/call`, `prompts/list`, and `prompts/get`. The registry validates input and maps every failure to a tool result. Unknown tool names and unknown prompts remain protocol errors (`McpError`), as section 6 says. Implementation stays as it is; this ADR records the deviation from the earlier plan, which named `McpServer` (section 3, `server.ts`).
+- **Consequences.** We own the request wiring: tool listing (`inputSchema` via `z.toJSONSchema`), dispatch, and prompt handlers. The SDK's `McpServer` conveniences (automatic registration helpers, its validation path) are not used. Tests cover the wiring through the registry (`tests/unit/tools/tools.test.ts`, `tests/unit/server.test.ts`). If the SDK changes how `Server` handles errors, the change is caught there. Reverting to `McpServer` requires a new ADR and a test that invalid input still yields `isError`.
 
 ---
 
@@ -509,8 +522,8 @@ The reviewer checks each rule. A violation blocks merge.
 22. `README.md` lists exactly the Discord permissions and intents the code requests, and documents the allowlist commands and the local file. A change to either updates the README in the same PR.
 23. **Verifier.** The allowlist verifier is pure (rule 2 and 3) and takes a `GuildSnapshot`, the current allowlist, the cap, and `now`. It evaluates every check in section 5 and reports all of them. It makes no Discord call and does not short-circuit a failure that would be hidden by a later success.
 24. **Verifier is the only way in.** An allowlist entry is added only by the confirm service after verification on a fresh snapshot. There is no direct "add" path in tools, config seeding aside (seed rules are in section 5 and are tested).
-25. **Storage writer.** The store writes to a temp file in the same directory, flushes it, and renames it over the target. It never writes in place. It validates the full schema before writing. It refuses to overwrite a file it could not parse. It writes only the allowlist file. It sets owner-only permissions (`0600`) where the platform supports it. It never returns the file path in tool output.
-26. **Proposals.** Pending proposals are held in memory, bound to one action and one channel id, single use, and expire after 10 minutes. Confirm fails with `PROPOSAL_INVALID` if the proposal is unknown, expired, used, or if the file changed since the proposal (compare revision). Confirm never commits without re-verification.
+25. **Storage writer.** The store writes to a temp file in the same directory, flushes it, and renames it over the target. It never writes in place. It validates the full schema before writing. It refuses to overwrite a file it could not parse. It writes only the allowlist file. Commits are serialized in-process and the revision is re-checked inside the lock (rev 3; cross-process races are not handled in v0.1). It sets owner-only permissions (`0600`) where the platform supports it. It never returns the file path in tool output.
+26. **Proposals.** Pending proposals are held in memory, bound to one action and one channel id, single use, and expire after 10 minutes. Confirm fails with `PROPOSAL_INVALID` if the proposal is unknown, expired, used, or if the file changed since the proposal (compare revision). Confirm never commits without re-verification. Confirm claims the proposal before its first await (rev 3). Only `CONFIRMATION_REQUIRED` and `ALLOWLIST_WRITE_FAILED` put it back; every other outcome consumes it.
 27. **NSFW.** NSFW channels are refused in allowlisting (verifier) and at read time (adapter). Discovery omits them.
 28. **Management tools never write to Discord.** `discord_propose_allowlist_change` and `discord_confirm_allowlist_change` call only read methods on `DiscordPort` and the store's `commit`. A test asserts it.
 29. **Tool descriptions.** Each management tool description states that it changes only the local allowlist and that the confirm step needs the owner's approval. Descriptions follow TOOL_DESIGN section 4.
@@ -525,7 +538,7 @@ The reviewer checks each rule. A violation blocks merge.
 - **OQ-2: Minimum Node version. Closed (owner decision).** Minimum Node.js was set to 20 in revision 2 and superseded by OQ-12 (minimum 24). Node 18 is past end of life (April 2025) and is not supported.
 - **OQ-3: MCP SDK input validation behavior.** Confirm how the installed SDK version handles schema validation failures (protocol error vs `isError` result). The design validates in our registry wrapper either way, but the observed client-facing behavior should be verified and documented.
 - **OQ-4: Gateway login in v0.1.** Logging in with `Client` opens a gateway connection just to fill the cache. Alternative: use the `REST` class and the REST routes only, which avoids the gateway entirely. Decide after checking whether `channel.messages.fetch`, thread listing, and the `@everyone` permission read need the cache. Trade-off: `Client` offers typed channel objects; REST is lighter. Discovery and visibility classification make the cache more necessary than before.
-- **OQ-5: Threads and forums.** Support channels are often forum channels or threads. Decide whether `discord_find_unanswered_questions` must scan active and archived threads under an allowlisted forum, and whether archived threads need `ReadMessageHistory` only. Confirm the endpoints (active threads listing) and their pagination.
+- **OQ-5: Threads and forums. Deferred (rev 3).** Forum channels are not eligible for the allowlist in v0.1, because the adapter cannot read forum posts or threads. Discovery lists them with `eligible: false`. Support channels are often forum channels or threads. Decide whether `discord_find_unanswered_questions` must scan active and archived threads under an allowlisted forum, and whether archived threads need `ReadMessageHistory` only. Confirm the endpoints (active threads listing) and their pagination.
 - **OQ-6: Question detection quality.** The heuristic (question mark, interrogative word, no reply) will have false positives such as "?" in code or jokes. Decide whether v0.1 ships the heuristic alone or also returns a `confidence` field. Language coverage: English and Spanish are proposed.
 - **OQ-7: "Reply" detection.** Discord replies set `message_reference`. Many answers are plain messages without a reference. The rule in section 4 (a later non-bot message from another member within 48 hours counts as an answer) is the current default. Confirm it, or require a reference only.
 - **OQ-8: Author identity in output. Closed (A3).** Per-call ordinal labels (`user_1`, `bot_1`) replace the salted pseudonym. No secret is needed, and the domain stays pure.
@@ -581,3 +594,20 @@ Revision 2 of this document. Each change cites the decision that caused it. A1 t
 | 9 | ADR-0007 added (runtime allowlist, verification, two-step, why not a Discord write) | Owner 3d |
 | 10 | Rule 9 resolves names against allowlist; rule 12 covers channel names; rules 14, 17 updated; rule 21 covers all real ids and the allowlist file; rule 22 covers allowlist docs; rules 23 to 29 added (verifier, storage writer, proposals, NSFW, management tools, tool descriptions) | A1, A2, Owner 3e, Owner 4 |
 | 11 | OQ-2 closed (Node 20); OQ-8 closed (A3); OQ-11 closed (A6); OQ-7 default stated; OQ-12 and OQ-13 added; UQ-2 can use discovery; UQ-8 and UQ-9 added | Owner 2, A3, A6, Owner 3b, Owner 3e, Owner 4 |
+| Status, 3 | Revision 3 (review fixes) | Code review findings on rev 2 implementation |
+| 5 | Forum channels removed from add-eligible types (check 3); discovery lists them with `eligible: false` and `reason`; OQ-5 deferred | Review finding 4 |
+| 5 | Store: in-process commit lock, revision re-checked inside it; full-file schema validation before write; cross-process races not handled in v0.1 | Review findings 2, 6 |
+| 5, 10 (rule 26) | Confirm claims the proposal before its first await; only CONFIRMATION_REQUIRED and ALLOWLIST_WRITE_FAILED restore it | Review finding 1 |
+| 6 | Every client-facing text passes `sanitizeText`; unknown parameter names and enum values are not echoed; INTERNAL cause goes to stderr | Review findings 3, 7 |
+| 3, 9 | `.gitignore` covers `*.tmp` and `.allowlist*.tmp`; ADR-0008 (low-level `Server` instead of `McpServer`) | Review findings 5, 8 |
+| 12 | Cleanup pass, no behavior change: shared helpers and efficiency fixes in code. Deferred items recorded below | Code cleanup review |
+
+### Deferred cleanup
+
+Recorded by the cleanup pass. Each is a structural change that needs its own decision.
+
+- Model-facing hint text (`BUDGET_HINTS`, size and item hints, tool descriptions) lives in domain and services. Move it to the tool layer.
+- A `DiscordPort` decorator that enforces the allowlist on every read. Today the services enforce it.
+- A single runtime object for dependencies. `ServiceContext`, `ToolDeps` and `ServerDeps` are still passed separately.
+- Extract the pending proposal store to its own module. It still lives inside `services/allowlist.ts`.
+- The raw discord mapping layer (`src/discord/mapping.ts`) duplicates the domain types.

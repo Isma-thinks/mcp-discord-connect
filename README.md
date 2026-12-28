@@ -1,3 +1,14 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="mcp-discord-connect: ask Claude about your Discord server. Read-only, allowlisted, local." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Isma-thinks/mcp-discord-connect/actions/workflows/ci.yml"><img src="https://github.com/Isma-thinks/mcp-discord-connect/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D24-339933" alt="Node.js 24 or later">
+  <img src="https://img.shields.io/badge/MCP-stdio-7b86ff" alt="MCP over stdio">
+</p>
+
 # mcp-discord-connect
 
 A local [Model Context Protocol](https://modelcontextprotocol.io) server that lets you, the community owner, ask an MCP client (Claude Code, Claude Desktop, or any stdio client) questions about your Discord server: what members asked, how busy a channel is, which questions went unanswered, and what to write in an announcement.
@@ -5,6 +16,61 @@ A local [Model Context Protocol](https://modelcontextprotocol.io) server that le
 It is **read-only against Discord**. The server never sends, edits, deletes, pins, reacts, or changes roles or permissions. The only thing it writes is its own local allowlist file, and only after you approve a change.
 
 Status: v0.1 (unreleased). Distributed as a git repository: clone, install, build. It is not published to npm.
+
+## What you can ask
+
+- "How busy has #general been over the last two weeks? Who posts most?"
+- "Which questions in #support went unanswered this week?"
+- "Read the last 30 messages in #feedback and group them by topic."
+- "Which channels exist that you can't read yet? Add #announcements."
+- "Draft a friendly announcement for Friday's game night."
+
+## See it in action
+
+<p align="center">
+  <img src="docs/assets/demo-activity.svg" alt="Claude Code calls discord_channel_activity_stats for one channel over 30 days: 9 messages from 3 distinct members, most of them in the week after a server relaunch." width="85%">
+</p>
+
+<p align="center">
+  <img src="docs/assets/demo-allowlist.svg" alt="Claude Code proposes adding a channel to the allowlist and shows a verification report with 8 of 8 checks passed. Nothing changes until the owner says yes." width="85%">
+</p>
+
+Both images are drawn from real tool results on a small community server, with ids removed. Member names never leave the server: each call labels members `user_1`, `user_2`, and so on.
+
+## Quick start
+
+1. **Create the bot.** In the [Discord Developer Portal](https://discord.com/developers/applications), add a bot, enable the **Message Content** intent, and invite it with only **View Channels** and **Read Message History** ([details](#discord-setup)).
+2. **Install.**
+
+   ```bash
+   git clone https://github.com/Isma-thinks/mcp-discord-connect.git
+   cd mcp-discord-connect
+   npm ci
+   npm run build
+   ```
+
+3. **Register it in Claude Code.** Replace the placeholders, and keep the token out of any committed file:
+
+   ```bash
+   claude mcp add discord -e DISCORD_BOT_TOKEN=your-token -e DISCORD_GUILD_ID=your-server-id -- node /path/to/mcp-discord-connect/dist/index.js
+   ```
+
+   Claude Code stores the token in its own configuration. The command can also stay in your shell history, so clear it if that matters to you, or use the [JSON configuration](#configuration) instead.
+
+4. **Choose what it may read.** Ask Claude "which channels can you see?", then "add #general". Each addition needs your explicit yes ([how](#allowlist-who-can-be-read)).
+5. **Ask away.**
+
+## How it works
+
+```mermaid
+flowchart LR
+    you([You]) --> client["MCP client<br/>Claude Code, Claude Desktop"]
+    client <-- "stdio" --> server["mcp-discord-connect<br/>(runs on your machine)"]
+    server -- "read only" --> discord[("Discord API")]
+    server <-- "local file" --> allow[("allowlist.json")]
+```
+
+The server talks to your MCP client over stdio and has no network listener. It reads from Discord only when a tool is called, and only from allowlisted channels. Tool results go to the model your client uses, so allowlist only channels you are comfortable sharing with it.
 
 ## Requirements
 
@@ -14,7 +80,7 @@ Status: v0.1 (unreleased). Distributed as a git repository: clone, install, buil
 ## Install
 
 ```bash
-git clone https://github.com/<owner>/mcp-discord-connect.git
+git clone https://github.com/Isma-thinks/mcp-discord-connect.git
 cd mcp-discord-connect
 npm ci
 npm run build
@@ -84,6 +150,23 @@ Rules enforced by the server:
 - A channel hidden from `@everyone` is added as **restricted**, which needs an extra acknowledgement.
 
 ### The two-step flow
+
+```mermaid
+sequenceDiagram
+    actor Owner
+    participant Model as MCP client and model
+    participant Server as mcp-discord-connect
+    Owner->>Model: "Add the art channel"
+    Model->>Server: discord_discover_channels
+    Server-->>Model: channels, eligibility
+    Model->>Server: discord_propose_allowlist_change
+    Server-->>Model: verification report + proposal_id
+    Model->>Owner: report, nothing changed yet
+    Owner->>Model: "yes"
+    Model->>Server: discord_confirm_allowlist_change(proposal_id)
+    Server->>Server: re-check, then atomic write of allowlist.json
+    Server-->>Model: committed
+```
 
 Adding or removing a channel takes two steps, and each step is a tool call:
 

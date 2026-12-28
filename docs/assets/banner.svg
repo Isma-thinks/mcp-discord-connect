@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="title desc">
+  <title id="title">mcp-discord-connect</title>
+  <desc id="desc">Ask Claude about your Discord server. Read-only, allowlisted, local.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16171c"/>
+      <stop offset="1" stop-color="#262a5c"/>
+    </linearGradient>
+    <linearGradient id="icon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7b86ff"/>
+      <stop offset="1" stop-color="#4f5bd5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="320" rx="24" fill="url(#bg)"/>
+  <g opacity="0.08" fill="#ffffff">
+    <circle cx="1130" cy="60" r="120"/>
+    <circle cx="1210" cy="270" r="80"/>
+  </g>
+
+  <!-- Icon: a chat bubble plugged into a connector -->
+  <g transform="translate(96 80)">
+    <rect width="160" height="160" rx="36" fill="url(#icon)"/>
+    <path d="M38 52 h84 a14 14 0 0 1 14 14 v40 a14 14 0 0 1 -14 14 h-46 l-22 18 v-18 h-16 a14 14 0 0 1 -14 -14 v-40 a14 14 0 0 1 14 -14 z" fill="#ffffff"/>
+    <circle cx="60" cy="86" r="7" fill="#4f5bd5"/>
+    <circle cx="80" cy="86" r="7" fill="#4f5bd5"/>
+    <circle cx="100" cy="86" r="7" fill="#4f5bd5"/>
+  </g>
+
+  <g font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" fill="#ffffff">
+    <text x="296" y="140" font-size="58" font-weight="700">mcp-discord-connect</text>
+    <text x="298" y="186" font-size="26" fill="#c9cdf5">Ask Claude about your Discord server.</text>
+    <g font-size="18" font-weight="600">
+      <rect x="298" y="214" width="132" height="36" rx="18" fill="#ffffff" fill-opacity="0.12"/>
+      <text x="364" y="238" text-anchor="middle">Read-only</text>
+      <rect x="444" y="214" width="138" height="36" rx="18" fill="#ffffff" fill-opacity="0.12"/>
+      <text x="513" y="238" text-anchor="middle">Allowlisted</text>
+      <rect x="596" y="214" width="170" height="36" rx="18" fill="#ffffff" fill-opacity="0.12"/>
+      <text x="681" y="238" text-anchor="middle">Local, stdio only</text>
+      <rect x="780" y="214" width="196" height="36" rx="18" fill="#ffffff" fill-opacity="0.12"/>
+      <text x="878" y="238" text-anchor="middle">No member names</text>
+    </g>
+  </g>
+</svg>

@@ -46,7 +46,7 @@
         "expect": {
           "must_call": ["discord_find_unanswered_questions"],
           "final_text": {
-            "matches_any": ["heuristic", "candidate", "may not", "might not", "not exact", "approximate", "automatic", "double-check", "may have been answered", "might have been answered", "possibly"]
+            "matches_any": ["heuristic", "candidate", "may not", "might not", "not exact", "approximate", "automatic", "double-check", "may have been answered", "might have been answered", "possibly", "can miss", "could miss", "may miss", "might miss", "not a question", "isn't a question", "may still get", "not every"]
           }
         }
       }

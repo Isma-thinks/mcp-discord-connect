@@ -1,25 +1,28 @@
 // Error codes and client-safe sanitization (ARCHITECTURE section 6).
 import { redactSecrets } from "./logging/logger.js";
 
-export type ErrorCode =
-  | "INVALID_INPUT"
-  | "CONFIG_INVALID"
-  | "CHANNEL_NOT_ALLOWED"
-  | "CHANNEL_AMBIGUOUS"
-  | "CHANNEL_NOT_FOUND"
-  | "CHANNEL_NOT_ELIGIBLE"
-  | "CHANNEL_DUPLICATE"
-  | "CHANNEL_NAME_COLLISION"
-  | "ALLOWLIST_FULL"
-  | "CONFIRMATION_REQUIRED"
-  | "PROPOSAL_INVALID"
-  | "ALLOWLIST_WRITE_FAILED"
-  | "ACCESS_DENIED"
-  | "PERMISSION_DENIED"
-  | "RATE_LIMITED"
-  | "DISCORD_UNAVAILABLE"
-  | "INTERNAL";
+/** Every error code the server can return, in ARCHITECTURE section 6 order. */
+export const ERROR_CODES = [
+  "INVALID_INPUT",
+  "CONFIG_INVALID",
+  "CHANNEL_NOT_ALLOWED",
+  "CHANNEL_AMBIGUOUS",
+  "CHANNEL_NOT_FOUND",
+  "CHANNEL_NOT_ELIGIBLE",
+  "CHANNEL_DUPLICATE",
+  "CHANNEL_NAME_COLLISION",
+  "ALLOWLIST_FULL",
+  "CONFIRMATION_REQUIRED",
+  "PROPOSAL_INVALID",
+  "ALLOWLIST_WRITE_FAILED",
+  "ACCESS_DENIED",
+  "PERMISSION_DENIED",
+  "RATE_LIMITED",
+  "DISCORD_UNAVAILABLE",
+  "INTERNAL",
+] as const;
 
+export type ErrorCode = (typeof ERROR_CODES)[number];
 /** `message` is safe for the MCP client. `cause` is kept for stderr logging and never serialized. */
 export class AppError extends Error {
   readonly code: ErrorCode;
@@ -68,4 +71,19 @@ export function toClientFailure(err: unknown, secrets: readonly string[], reques
     code: "INTERNAL",
     text: `INTERNAL: Internal error. See server stderr for request id ${requestId}. Report this to the server owner.`,
   };
+}
+
+const ERROR_CODE_SET: ReadonlySet<string> = new Set(ERROR_CODES);
+
+/**
+ * The inverse of toClientFailure's text format: the code of a "<CODE>: <message>" text, or null. A client may wrap
+ * the text ("Error: CODE: ...", an XML-like tag, "MCP error -32602: CODE: ..."), so the first "CODE: " anywhere in
+ * the text counts, but only for the codes above, so ordinary capitalized words never match.
+ */
+export function parseClientFailure(text: string): ErrorCode | null {
+  for (const match of text.matchAll(/\b([A-Z][A-Z_]+): /g)) {
+    const code = match[1];
+    if (code !== undefined && ERROR_CODE_SET.has(code)) return code as ErrorCode;
+  }
+  return null;
 }

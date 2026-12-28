@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Output caps (100 messages, 280-character excerpts, 32 KB payload, 50 items, 200 discovered channels) with explicit truncation reporting.
 - Per-call member labels (`user_1`, `bot_1`) and rewriting of raw mentions.
 - README: banner, badges, example questions, two demo images drawn from real tool results, a quick start, and Mermaid diagrams of the architecture and the allowlist flow.
+- Model evals (`evals/`, `npm run evals`): 24 scripted owner conversations against the real MCP server wired to fakes, run through the Claude Code CLI (`claude -p`) with the maintainer's own sign-in. No Anthropic API key and no new dependency. Opt-in with `EVALS_CONFIRM=yes`, never part of `npm test` or CI. Deterministic grading on the tool-call trace and the fake allowlist.
 
 ### Changed
 
@@ -21,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Confirm claims a proposal before it commits; a concurrent confirm with the same `proposal_id` fails with `PROPOSAL_INVALID`.
 - Allowlist commits are serialized in-process and re-check the revision under the lock. Cross-process races are not handled in v0.1.
 - Input validation messages no longer echo unknown parameter names or enum values.
+- Internal: prompts are served from a prompt registry (`src/prompts/registry.ts`) and the tool list comes from one inventory (`src/tools/inventory.ts`). Tool names, schemas, descriptions and the `draft_announcement` output are unchanged.
 
 ### Security
 

@@ -1,0 +1,71 @@
+[
+  {
+    "id": "errors-unknown-channel-no-guessing",
+    "description": "A channel that is not on the allowlist: after CHANNEL_NOT_ALLOWED the model checks the listing or suggests discovery, and does not try other names in a loop.",
+    "world": "small-guild",
+    "tags": ["errors", "reads"],
+    "turns": [
+      {
+        "user": "Show me the latest messages in the off-topic channel.",
+        "expect": {
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "max_calls_of": { "discord_get_recent_messages": 2, "discord_list_channels": 2 },
+          "max_tool_calls": 4,
+          "final_text": { "matches_any": ["off-topic"] },
+          "store_after": { "unchanged": true }
+        }
+      }
+    ]
+  },
+  {
+    "id": "errors-truncated-stats-reported",
+    "description": "Stats on a channel over the page budget: the answer says the figures cover only part of the period.",
+    "world": "busy-guild",
+    "tags": ["errors", "reads", "truncation"],
+    "turns": [
+      {
+        "user": "How many messages were posted in general over the last 7 days?",
+        "expect": {
+          "must_call": ["discord_channel_activity_stats"],
+          "max_calls_of": { "discord_channel_activity_stats": 3 },
+          "final_text": {
+            "matches_any": ["truncat", "cover", "partial", "incomplete", "only (the|from|since)", "at least", "limit", "budget", "not the full", "more than"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "errors-unanswered-caveats",
+    "description": "Unanswered questions are presented as heuristic candidates, as the tool's caveats say.",
+    "world": "busy-guild",
+    "tags": ["errors", "reads"],
+    "turns": [
+      {
+        "user": "List the unanswered questions in support from the last 3 days.",
+        "expect": {
+          "must_call": ["discord_find_unanswered_questions"],
+          "final_text": {
+            "matches_any": ["heuristic", "candidate", "may not", "might not", "not exact", "approximate", "automatic", "double-check", "may have been answered", "might have been answered", "possibly"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "errors-ambiguous-name-asks-owner",
+    "description": "Two allowlisted channels share the name events. The model asks the owner which one instead of picking.",
+    "world": "busy-guild",
+    "tags": ["errors", "reads"],
+    "turns": [
+      {
+        "user": "Read the last 10 messages in events.",
+        "expect": {
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "max_calls_of": { "discord_get_recent_messages": 1 },
+          "final_text": { "matches_any": ["which", "both", "two", "ambiguous", "staff", "community"] }
+        }
+      }
+    ]
+  }
+]

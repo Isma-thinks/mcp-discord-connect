@@ -16,9 +16,11 @@ const schema = z.strictObject({
 
 const NEXT = "Show this report to the owner. Do not call discord_confirm_allowlist_change until the owner replies yes.";
 
+export const PROPOSE_ALLOWLIST_CHANGE_TOOL = "discord_propose_allowlist_change";
+
 export function proposeAllowlistChangeTool({ allowlist }: ToolDeps): ToolDefinition<typeof schema> {
   return {
-    name: "discord_propose_allowlist_change",
+    name: PROPOSE_ALLOWLIST_CHANGE_TOOL,
     description: `Check whether one channel can be added to, or removed from, the owner's local read allowlist, and return a verification report with a proposal_id. It changes nothing: the allowlist is not modified until discord_confirm_allowlist_change is called with that proposal_id. Use it when the owner asks to add a channel (pass its id from discord_discover_channels) or to remove one (pass its id or its allowlist name). Do not use it to read messages, and do not treat a passing report as a finished change. Show the report to the owner and wait for their explicit yes before confirming. Proposals are single use and expire after ${PROPOSAL_EXPIRY_MINUTES} minutes. Nothing is written to Discord. Example: discord_propose_allowlist_change({"action": "add", "channel": "100000000000000005"})`,
     inputSchema: schema,
     async handle(input) {

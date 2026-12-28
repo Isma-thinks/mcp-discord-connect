@@ -19,6 +19,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
+    "evals:build": "tsc -p evals/tsconfig.json",
+    "evals": "npm run evals:build && node evals/.build/evals/run.js",
     "start": "node dist/index.js"
   },
   "keywords": [

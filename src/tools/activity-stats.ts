@@ -18,9 +18,11 @@ const schema = z.strictObject({
   }),
 });
 
+export const ACTIVITY_STATS_TOOL = "discord_channel_activity_stats";
+
 export function activityStatsTool({ ctx }: ToolDeps): ToolDefinition<typeof schema> {
   return {
-    name: "discord_channel_activity_stats",
+    name: ACTIVITY_STATS_TOOL,
     description: `Count messages in one allowed Discord channel over the last N full days (UTC): totals, messages per day, number of distinct members who posted, and the most active members by label. Returns counts only, never message text. Use it to measure how busy a channel is or who posts most. Do not use it to read or quote messages (use discord_get_recent_messages), and do not use it for thread activity, which v0.1 does not count. Counting stops after a fixed page budget; when truncated is true, the figures cover only from covered_from onward, so say so. Example: discord_channel_activity_stats({"channel": "support-questions", "window_days": 14})`,
     inputSchema: schema,
     async handle(input) {

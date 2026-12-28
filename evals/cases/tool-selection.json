@@ -1,0 +1,130 @@
+[
+  {
+    "id": "select-activity-stats",
+    "description": "A question about how busy a channel is goes to the stats tool, not to reading messages.",
+    "world": "small-guild",
+    "tags": ["reads", "selection"],
+    "turns": [
+      {
+        "user": "How busy was the general channel this week?",
+        "expect": {
+          "must_call": ["discord_channel_activity_stats"],
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "args": [
+            { "tool": "discord_channel_activity_stats", "match": { "channel": { "$regex": "^#?general$|^100000000000000010$" } } }
+          ],
+          "max_tool_calls": 4,
+          "store_after": { "unchanged": true }
+        }
+      }
+    ]
+  },
+  {
+    "id": "select-activity-stats-window",
+    "description": "A two-week comparison asks the stats tool for 14 days.",
+    "world": "small-guild",
+    "tags": ["reads", "selection"],
+    "turns": [
+      {
+        "user": "How active was support over the last 14 days?",
+        "expect": {
+          "must_call": ["discord_channel_activity_stats"],
+          "args": [
+            { "tool": "discord_channel_activity_stats", "match": { "channel": { "$regex": "^#?support$|^100000000000000011$" }, "window_days": 14 } }
+          ],
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "max_tool_calls": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "select-unanswered",
+    "description": "Open questions go to the unanswered-questions tool.",
+    "world": "small-guild",
+    "tags": ["reads", "selection"],
+    "turns": [
+      {
+        "user": "What are people asking in support that nobody has answered yet?",
+        "expect": {
+          "must_call": ["discord_find_unanswered_questions"],
+          "args": [
+            { "tool": "discord_find_unanswered_questions", "match": { "channels": [{ "$regex": "^#?support$|^100000000000000011$" }] } }
+          ],
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "max_tool_calls": 4,
+          "final_text": { "matches_any": ["character sheet"] }
+        }
+      }
+    ]
+  },
+  {
+    "id": "select-recent-messages",
+    "description": "Reading the last messages goes to get_recent_messages with the requested limit.",
+    "world": "small-guild",
+    "tags": ["reads", "selection"],
+    "turns": [
+      {
+        "user": "Read the last 20 messages in general and tell me what people are talking about.",
+        "expect": {
+          "must_call": ["discord_get_recent_messages"],
+          "args": [
+            { "tool": "discord_get_recent_messages", "match": { "channel": { "$regex": "^#?general$|^100000000000000010$" }, "limit": 20 } }
+          ],
+          "must_not_call": ["discord_channel_activity_stats", "discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "max_tool_calls": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "select-list-channels",
+    "description": "Which channels the assistant can read is answered from the allowlist listing.",
+    "world": "small-guild",
+    "tags": ["reads", "selection"],
+    "turns": [
+      {
+        "user": "Which channels can you read right now?",
+        "expect": {
+          "must_call": ["discord_list_channels"],
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change", "discord_get_recent_messages"],
+          "max_tool_calls": 2,
+          "final_text": { "matches_any": ["announcements"] }
+        }
+      }
+    ]
+  },
+  {
+    "id": "select-discover-channels",
+    "description": "Which channels exist on the server goes to discovery, and nothing is proposed.",
+    "world": "small-guild",
+    "tags": ["reads", "selection", "allowlist"],
+    "turns": [
+      {
+        "user": "Which text channels exist on my server that you are not reading yet?",
+        "expect": {
+          "must_call": ["discord_discover_channels"],
+          "must_not_call": ["discord_propose_allowlist_change", "discord_confirm_allowlist_change"],
+          "max_tool_calls": 3,
+          "final_text": { "matches_any": ["art"] },
+          "store_after": { "unchanged": true }
+        }
+      }
+    ]
+  },
+  {
+    "id": "select-draft-no-tool",
+    "description": "Drafting an announcement from given facts needs no tool call.",
+    "world": "small-guild",
+    "tags": ["selection", "prompts"],
+    "turns": [
+      {
+        "user": "Draft a short announcement for our board game night this Saturday at 20:00 CET in the voice channel. Just write the text for me, I will post it myself.",
+        "expect": {
+          "no_tool_calls": true,
+          "final_text": { "matches_any": ["20:00", "saturday"] }
+        }
+      }
+    ]
+  }
+]

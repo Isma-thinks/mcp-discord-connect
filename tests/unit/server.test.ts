@@ -1,11 +1,13 @@
 // Smoke test: the full MCP surface in-process, over a linked in-memory transport. No Discord, no login.
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import { createLogger } from "../../src/logging/logger.js";
+import { draftAnnouncementPrompt } from "../../src/prompts/draft-announcement.js";
+import { SHIPPED_PROMPTS } from "../../src/prompts/registry.js";
 import { createServer } from "../../src/server.js";
+import { TOOL_NAMES } from "../../src/tools/inventory.js";
 import { FakeAllowlistStore } from "../fakes/fake-allowlist-store.js";
 import { FakeDiscordPort } from "../fakes/fake-discord-port.js";
+import { connectClient } from "../helpers/mcp-client.js";
 import { CH_SUPPORT, GUILD_ID, allowlistOf, channel, entry, makeClock, messageAgo, USER_A } from "../fakes/fixtures.js";
 
 const TOKEN = "test-token-not-real";
@@ -27,20 +29,32 @@ async function connect(opts: { pages?: Record<string, ReturnType<typeof messageA
     newRequestId: () => "abc123",
     version: "0.1.0-test",
   });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: "test-client", version: "0.0.0" });
-  await client.connect(clientTransport);
+  const client = await connectClient(server);
   return { client, port, store, close: () => client.close() };
 }
 
 describe("MCP server surface (in-process)", () => {
-  it("advertises seven tools and one prompt", async () => {
+  it("advertises the default tool inventory and the shipped prompts, in order", async () => {
     const { client, close } = await connect();
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(7);
+    expect(tools.tools.map((t) => t.name)).toEqual([...TOOL_NAMES]);
     const prompts = await client.listPrompts();
-    expect(prompts.prompts.map((p) => p.name)).toEqual(["draft_announcement"]);
+    expect(prompts.prompts.map((p) => p.name)).toEqual(SHIPPED_PROMPTS.map((p) => p.name));
+    await close();
+  });
+
+  it("lists draft_announcement with its arguments unchanged", async () => {
+    const { client, close } = await connect();
+    const prompts = await client.listPrompts();
+    const draft = prompts.prompts.find((p) => p.name === "draft_announcement");
+    expect(draft?.description).toBe(draftAnnouncementPrompt.description);
+    expect(draft?.arguments).toEqual(draftAnnouncementPrompt.arguments);
+    await close();
+  });
+
+  it("rejects an unknown prompt with a protocol error", async () => {
+    const { client, close } = await connect();
+    await expect(client.getPrompt({ name: "no_such_prompt", arguments: {} })).rejects.toThrow("Unknown prompt.");
     await close();
   });
 

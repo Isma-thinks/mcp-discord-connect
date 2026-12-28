@@ -9,6 +9,7 @@ import { discoverChannelsTool } from "../../../src/tools/discover-channels.js";
 import { listChannelsTool } from "../../../src/tools/list-channels.js";
 import { proposeAllowlistChangeTool } from "../../../src/tools/propose-allowlist-change.js";
 import { recentMessagesTool } from "../../../src/tools/recent-messages.js";
+import { buildToolDefinitions, TOOL_NAMES } from "../../../src/tools/inventory.js";
 import { createToolRegistry, type ToolDeps, type ToolRegistry } from "../../../src/tools/registry.js";
 import { unansweredTool } from "../../../src/tools/unanswered.js";
 import type { ToolResult } from "../../../src/tools/result.js";
@@ -41,15 +42,7 @@ function build(opts: { script?: FakePortScript; allowlist?: Allowlist } = {}) {
   const ctx: ServiceContext = { port, store, guildId: GUILD_ID, now: clock.now };
   const deps: ToolDeps = { ctx, allowlist: createAllowlistService(ctx) };
   const registry: ToolRegistry = createToolRegistry(
-    [
-      listChannelsTool(deps),
-      recentMessagesTool(deps),
-      activityStatsTool(deps),
-      unansweredTool(deps),
-      discoverChannelsTool(deps),
-      proposeAllowlistChangeTool(deps),
-      confirmAllowlistChangeTool(deps),
-    ],
+    buildToolDefinitions(deps),
     {
       logger: createLogger({ sink: (l) => lines.push(l), secrets: [TOKEN], now: clock.now }),
       now: clock.now,
@@ -57,7 +50,7 @@ function build(opts: { script?: FakePortScript; allowlist?: Allowlist } = {}) {
       secrets: [TOKEN],
     },
   );
-  return { registry, port, store, clock };
+  return { registry, port, store, clock, deps };
 }
 
 async function call(registry: ToolRegistry, name: string, args: unknown): Promise<{ result: ToolResult; body: Record<string, unknown>; text: string }> {
@@ -76,19 +69,26 @@ const snapshots = [
 ];
 
 describe("tool registry surface", () => {
-  it("lists exactly the seven shipped tools, prefixed and snake_case", () => {
+  it("lists exactly the default inventory, prefixed and snake_case", () => {
     const { registry } = build();
     const names = registry.list().map((t) => t.name);
-    expect(names).toEqual([
-      "discord_list_channels",
-      "discord_get_recent_messages",
-      "discord_channel_activity_stats",
-      "discord_find_unanswered_questions",
-      "discord_discover_channels",
-      "discord_propose_allowlist_change",
-      "discord_confirm_allowlist_change",
-    ]);
+    expect(names).toEqual([...TOOL_NAMES]);
+    expect(new Set(names).size).toBe(names.length);
     for (const name of names) expect(name).toMatch(/^discord_[a-z_]+$/);
+  });
+
+  it("builds the same definitions as the individual tool factories (no behavior change)", () => {
+    const { deps } = build();
+    const fromFactories = [
+      listChannelsTool(deps),
+      recentMessagesTool(deps),
+      activityStatsTool(deps),
+      unansweredTool(deps),
+      discoverChannelsTool(deps),
+      proposeAllowlistChangeTool(deps),
+      confirmAllowlistChangeTool(deps),
+    ].map((d) => ({ name: d.name, description: d.description }));
+    expect(buildToolDefinitions(deps).map((d) => ({ name: d.name, description: d.description }))).toEqual(fromFactories);
   });
 
   it("gives each description an example, a 'Do not' sentence, and a length under 900 characters", () => {

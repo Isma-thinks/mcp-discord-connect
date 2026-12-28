@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Two-step allowlist changes: propose returns a single-use proposal id that expires after 10 minutes; confirm re-verifies on a fresh snapshot and writes atomically.
 - Output caps (100 messages, 280-character excerpts, 32 KB payload, 50 items, 200 discovered channels) with explicit truncation reporting.
 - Per-call member labels (`user_1`, `bot_1`) and rewriting of raw mentions.
+- README: banner, badges, example questions, two demo images drawn from real tool results, a quick start, and Mermaid diagrams of the architecture and the allowlist flow.
 
 ### Changed
 

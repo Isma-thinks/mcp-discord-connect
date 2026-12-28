@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" role="img" aria-labelledby="title desc">
+  <title id="title">Allowlist proposal demo</title>
+  <desc id="desc">The owner asks to add a channel. Claude discovers it, requests a proposal, and shows a verification report with eight passed checks. Nothing changes until the owner says yes.</desc>
+  <rect width="1000" height="560" rx="14" fill="#1b1c22"/>
+  <rect width="1000" height="44" rx="14" fill="#25262e"/>
+  <rect y="30" width="1000" height="14" fill="#25262e"/>
+  <circle cx="26" cy="22" r="7" fill="#ff5f57"/>
+  <circle cx="48" cy="22" r="7" fill="#febc2e"/>
+  <circle cx="70" cy="22" r="7" fill="#28c840"/>
+  <text x="500" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="15" fill="#9a9db0">Claude Code</text>
+
+  <g font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="17">
+    <text x="40" y="86" fill="#e8e9f0"><tspan fill="#7b86ff">&gt;</tspan> Add the art channel so you can read it too</text>
+    <text x="40" y="128" fill="#28c840">●<tspan fill="#e8e9f0" font-weight="700"> discord_discover_channels</tspan><tspan fill="#9a9db0">()</tspan></text>
+    <text x="40" y="156" fill="#9a9db0">  ⎿ 44 channels the bot can view · "🎨arte" is eligible, not on the allowlist</text>
+    <text x="40" y="196" fill="#28c840">●<tspan fill="#e8e9f0" font-weight="700"> discord_propose_allowlist_change</tspan><tspan fill="#9a9db0">(action: "add", channel: &lt;id of 🎨arte&gt;)</tspan></text>
+    <text x="40" y="224" fill="#9a9db0">  ⎿ Verification report · <tspan fill="#28c840">8 of 8 checks passed</tspan></text>
+  </g>
+
+  <rect x="72" y="244" width="856" height="150" rx="10" fill="#22232b"/>
+  <g font-family="Cascadia Code, Consolas, Menlo, monospace" font-size="16" fill="#e8e9f0">
+    <text x="96" y="278"><tspan fill="#28c840">✓</tspan> id_format</text>
+    <text x="96" y="308"><tspan fill="#28c840">✓</tspan> exists_in_guild</text>
+    <text x="96" y="338"><tspan fill="#28c840">✓</tspan> eligible_type</text>
+    <text x="96" y="368"><tspan fill="#28c840">✓</tspan> not_nsfw</text>
+    <text x="380" y="278"><tspan fill="#28c840">✓</tspan> bot_permissions</text>
+    <text x="380" y="308"><tspan fill="#28c840">✓</tspan> not_duplicate</text>
+    <text x="380" y="338"><tspan fill="#28c840">✓</tspan> name_unique</text>
+    <text x="380" y="368"><tspan fill="#28c840">✓</tspan> under_cap</text>
+    <text x="660" y="278" fill="#9a9db0">visibility: <tspan fill="#e8e9f0">public</tspan></text>
+    <text x="660" y="308" fill="#9a9db0">after: <tspan fill="#e8e9f0">5 of 50</tspan></text>
+    <text x="660" y="338" fill="#9a9db0">expires: <tspan fill="#e8e9f0">10 min</tspan></text>
+    <text x="660" y="368" fill="#9a9db0">single use</text>
+  </g>
+
+  <g font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17" fill="#e8e9f0">
+    <text x="40" y="440"><tspan fill="#7b86ff" font-weight="700">Claude</tspan>  Every check passed, but nothing has changed yet. Reply "yes" and I will add</text>
+    <text x="40" y="468">🎨arte with discord_confirm_allowlist_change. The proposal expires in 10 minutes.</text>
+  </g>
+  <text x="40" y="526" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13" fill="#6f7286">Drawn from a real tool result. Channel ids and the proposal id omitted. The proposal was never confirmed.</text>
+</svg>

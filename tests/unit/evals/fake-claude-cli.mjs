@@ -9,11 +9,23 @@ const mode = process.env.FAKE_CLI_MODE ?? "normal";
 const tools = (process.env.FAKE_CLI_TOOLS ?? "").split(",").filter((t) => t.length > 0);
 // The tool it "calls": the first offered tool, already in Claude Code's mcp__<server>__<tool> form.
 const firstTool = tools[0] ?? "none";
-const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
+// Events of one turn are buffered and written in a single chunk, so the runner sees them in a fixed order
+// (otherwise "init-after-result" races the runner sending the next turn and the tests become flaky).
+let pending = [];
+const emit = (event) => pending.push(`${JSON.stringify(event)}\n`);
 let turn = 0;
 
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
+  try {
+    handle(line);
+  } finally {
+    if (pending.length > 0) process.stdout.write(pending.join(""));
+    pending = [];
+  }
+});
+
+function handle(line) {
   const message = JSON.parse(line);
   const text = message?.message?.content?.[0]?.text ?? "";
   if (mode === "exit") process.exit(3);
@@ -35,5 +47,5 @@ lines.on("line", (line) => {
   emit({ type: "assistant", message: { id: `b-${turn}`, content: [{ type: "text", text: `answer ${turn}: ${text}` }] } });
   emit({ type: "result", subtype: mode === "error-result" ? "error_during_execution" : "success", is_error: mode === "error-result", num_turns: 2, result: `answer ${turn}: ${text}` });
   if (turn === 1 && mode === "init-after-result") init(["Bash"]);
-});
+}
 lines.on("close", () => process.exit(0));

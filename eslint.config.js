@@ -8,7 +8,7 @@ const noDiscordOutsideAdapter = {
 };
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "coverage/**"] },
+  { ignores: ["dist/**", "node_modules/**", "coverage/**", "evals/.build/**", "evals/results/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -30,6 +30,29 @@ export default tseslint.config(
     ignores: ["src/discord/**"],
     rules: {
       "no-restricted-imports": ["error", { paths: [noDiscordOutsideAdapter] }],
+    },
+  },
+  {
+    // Evals (V0.2_DESIGN 1.10): the eval runner and fake server can never build a real Discord client or read the
+    // real configuration (DISCORD_BOT_TOKEN). This block repeats the discord.js path because it replaces rule 1's options.
+    files: ["evals/**/*.ts", "tests/unit/evals/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [noDiscordOutsideAdapter],
+          patterns: [
+            {
+              group: ["**/src/discord/**", "**/src/config/**", "**/src/index.js"],
+              message: "Evals use the fakes only: no Discord adapter, no real configuration (V0.2_DESIGN 1.10).",
+            },
+            {
+              group: ["@anthropic-ai/*"],
+              message: "Evals drive the Claude Code CLI; no Anthropic SDK or API key (owner decision, ADR-0009).",
+            },
+          ],
+        },
+      ],
     },
   },
   {

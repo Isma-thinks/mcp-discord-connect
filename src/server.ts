@@ -1,4 +1,4 @@
-// Composition root for the MCP surface: builds services, tools and the prompt, and wires them into an SDK Server.
+// Composition root for the MCP surface: builds services, tools and prompts, and wires them into an SDK Server.
 // Uses the low-level Server so input validation failures are tool results (isError), not SDK protocol errors.
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
@@ -9,19 +9,13 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
-import { draftAnnouncementPrompt } from "./prompts/draft-announcement.js";
+import { createPromptRegistry } from "./prompts/registry.js";
 import { AppError, toClientFailure } from "./errors.js";
 import type { Logger } from "./logging/logger.js";
 import { createAllowlistService } from "./services/allowlist.js";
 import type { ServiceContext } from "./services/context.js";
-import { activityStatsTool } from "./tools/activity-stats.js";
-import { confirmAllowlistChangeTool } from "./tools/confirm-allowlist-change.js";
-import { discoverChannelsTool } from "./tools/discover-channels.js";
-import { listChannelsTool } from "./tools/list-channels.js";
-import { proposeAllowlistChangeTool } from "./tools/propose-allowlist-change.js";
-import { recentMessagesTool } from "./tools/recent-messages.js";
+import { buildToolDefinitions } from "./tools/inventory.js";
 import { createToolRegistry, type ToolDeps } from "./tools/registry.js";
-import { unansweredTool } from "./tools/unanswered.js";
 
 export interface ServerDeps extends ServiceContext {
   logger: Logger;
@@ -33,18 +27,13 @@ export interface ServerDeps extends ServiceContext {
 
 export function createServer(deps: ServerDeps): Server {
   const toolDeps: ToolDeps = { ctx: deps, allowlist: createAllowlistService(deps) };
-  const registry = createToolRegistry(
-    [
-      listChannelsTool(toolDeps),
-      recentMessagesTool(toolDeps),
-      activityStatsTool(toolDeps),
-      unansweredTool(toolDeps),
-      discoverChannelsTool(toolDeps),
-      proposeAllowlistChangeTool(toolDeps),
-      confirmAllowlistChangeTool(toolDeps),
-    ],
-    { logger: deps.logger, now: deps.now, newRequestId: deps.newRequestId, secrets: deps.secrets },
-  );
+  const registry = createToolRegistry(buildToolDefinitions(toolDeps), {
+    logger: deps.logger,
+    now: deps.now,
+    newRequestId: deps.newRequestId,
+    secrets: deps.secrets,
+  });
+  const prompts = createPromptRegistry();
 
   const server = new Server(
     { name: "discord", version: deps.version },
@@ -61,23 +50,16 @@ export function createServer(deps: ServerDeps): Server {
     return result;
   });
 
-  server.setRequestHandler(ListPromptsRequestSchema, async () => ({
-    prompts: [
-      {
-        name: draftAnnouncementPrompt.name,
-        description: draftAnnouncementPrompt.description,
-        arguments: draftAnnouncementPrompt.arguments,
-      },
-    ],
-  }));
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: prompts.list() }));
 
   server.setRequestHandler(GetPromptRequestSchema, async (request) => {
-    if (request.params.name !== draftAnnouncementPrompt.name) {
+    const prompt = prompts.get(request.params.name);
+    if (prompt === undefined) {
       throw new McpError(McpErrorCode.InvalidParams, "Unknown prompt.");
     }
     let text: string;
     try {
-      text = draftAnnouncementPrompt.render(request.params.arguments ?? {});
+      text = prompt.render(request.params.arguments ?? {});
     } catch (err) {
       const clientText =
         err instanceof AppError
@@ -86,7 +68,7 @@ export function createServer(deps: ServerDeps): Server {
       throw new McpError(McpErrorCode.InvalidParams, clientText);
     }
     return {
-      description: draftAnnouncementPrompt.description,
+      description: prompt.description,
       messages: [{ role: "user" as const, content: { type: "text" as const, text } }],
     };
   });

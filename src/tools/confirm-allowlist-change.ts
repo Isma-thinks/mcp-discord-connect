@@ -18,9 +18,11 @@ const schema = z.strictObject({
 
 const NEXT = "Tell the owner the change is saved. Use discord_list_channels if the current list is needed.";
 
+export const CONFIRM_ALLOWLIST_CHANGE_TOOL = "discord_confirm_allowlist_change";
+
 export function confirmAllowlistChangeTool({ allowlist }: ToolDeps): ToolDefinition<typeof schema> {
   return {
-    name: "discord_confirm_allowlist_change",
+    name: CONFIRM_ALLOWLIST_CHANGE_TOOL,
     description: `Commit a proposal from discord_propose_allowlist_change to the local allowlist file. Nothing in Discord changes. Call it only after the owner has seen that proposal's verification report and replied yes in this conversation. Do not call it to check a channel (use discord_propose_allowlist_change), do not call it for a proposal the owner has not approved, and never invent a proposal_id. If the report says requires_acknowledgement, set acknowledge_restricted to true only after the owner has agreed to that specifically. Proposals are single use and expire after ${PROPOSAL_EXPIRY_MINUTES} minutes. Example: discord_confirm_allowlist_change({"proposal_id": "prop_EXAMPLE000000000000000", "acknowledge_restricted": false})`,
     inputSchema: schema,
     async handle(input) {

@@ -32,9 +32,11 @@ const CAVEATS = [
   "Replies are checked only up to the time of this call.",
 ];
 
+export const UNANSWERED_TOOL = "discord_find_unanswered_questions";
+
 export function unansweredTool({ ctx }: ToolDeps): ToolDefinition<typeof schema> {
   return {
-    name: "discord_find_unanswered_questions",
+    name: UNANSWERED_TOOL,
     description: `Find messages in one or more allowed channels that look like questions and have no reply from another member within 48 hours. Detection is a text heuristic (a question mark, or a question word in English or Spanish), so treat the list as candidates to review, not as exact. Returns oldest first, at most 50 items, each with an excerpt. Looks back window_hours (default 72) and ignores questions newer than min_age_minutes (default 60). Replies are checked only up to now, so a recent question may still get an answer. Use it for a list of open questions; use discord_get_recent_messages to read a whole conversation. Example: discord_find_unanswered_questions({"channels": ["support-questions"], "window_hours": 168})`,
     inputSchema: schema,
     async handle(input) {

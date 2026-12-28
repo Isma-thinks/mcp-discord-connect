@@ -2,6 +2,9 @@
 node_modules/
 dist/
 coverage/
+# Eval build output and run reports (synthetic data, kept out of the repository)
+evals/.build/
+evals/results/
 
 # Secrets and local configuration
 .env
@@ -11,6 +14,8 @@ coverage/
 
 # Local allowlist (owner data, never committed)
 allowlist*.json
+# Eval case files are synthetic and must be committed
+!evals/cases/*.json
 # Atomic-write temp files of the allowlist store
 *.tmp
 .allowlist*.tmp
